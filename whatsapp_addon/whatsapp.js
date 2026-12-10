@@ -99,9 +99,10 @@ export class WhatsappClient extends EventEmitter2 {
         logger: this.#logger,
         browser: Browsers.ubuntu("Home Assistant"),
         markOnlineOnConnect: !this.#offline,
-        // This client only sends notifications: never pull chat history.
+        // Do not ask the phone for the full chat history. The small initial
+        // sync stays on (Baileys' default filter): it carries the LID
+        // mappings, and turning it off leads to session errors.
         syncFullHistory: false,
-        shouldSyncHistoryMessage: () => false,
         // Sent messages are kept in Baileys' recent message cache, which
         // answers retry receipts. Nothing older is stored here.
         getMessage: async () => undefined,

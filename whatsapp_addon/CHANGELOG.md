@@ -1,3 +1,7 @@
+## 2.0.1
+
+- Keep WhatsApp's initial sync enabled (only the full chat history is skipped). Disabling it hid the LID mappings and could cause session errors.
+
 ## 2.0.0
 
 - Updated the WhatsApp library to Baileys 7.2 (installed from npm instead of a bundled copy). Should fix the sending failures ("Bad Session", "disconnected") caused by WhatsApp protocol changes.
