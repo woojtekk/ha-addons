@@ -3,6 +3,9 @@ configuration:
   clients:
     name: Clients
     description: Create other clients
+  disappearing_messages:
+    name: Disappearing messages
+    description: Default timer for sent messages (off, 24h, 7d or 90d). An action can override it with options.ephemeralExpiration.
   baileys_log_level:
     name: Baileys log level
     description: Log level of the WhatsApp library itself (default silent). Use warn or debug only to troubleshoot.

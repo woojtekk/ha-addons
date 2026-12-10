@@ -43,6 +43,7 @@ export class WhatsappClient extends EventEmitter2 {
   #attempts;
   #offline;
   #refreshMs;
+  #ephemeralExpiration;
 
   #status = {
     attempt: 0,
@@ -61,6 +62,7 @@ export class WhatsappClient extends EventEmitter2 {
     offline = true,
     refreshMs,
     logLevel = "silent",
+    ephemeralExpiration = 0,
   }) {
     super();
     this.#path = path;
@@ -69,6 +71,7 @@ export class WhatsappClient extends EventEmitter2 {
     this.#offline = offline;
     this.#refreshMs = refreshMs || this.#toMilliseconds(6, 0, 0);
     this.#logger = pino({ level: logLevel });
+    this.#ephemeralExpiration = ephemeralExpiration;
     this.connect();
   }
 
@@ -266,12 +269,24 @@ export class WhatsappClient extends EventEmitter2 {
     return result?.jid || id;
   };
 
+  // Apply the add-on's default disappearing timer, unless the action sets its
+  // own ephemeralExpiration (0 sends a normal message) or the message is a
+  // reaction, a delete or a change of the chat's disappearing setting.
+  #withDefaultExpiration = (msg, options) => {
+    if (!this.#ephemeralExpiration) return options;
+    if (options && options.ephemeralExpiration !== undefined) return options;
+    if (msg && ["react", "delete", "disappearingMessagesInChat"].some((k) => k in msg)) {
+      return options;
+    }
+    return { ...options, ephemeralExpiration: this.#ephemeralExpiration };
+  };
+
   sendMessage = async (phone, msg, options) => {
     this.#ensureConnected();
     const id = await this.#resolveRecipient(phone);
 
     try {
-      return await this.#conn.sendMessage(id, msg, options);
+      return await this.#conn.sendMessage(id, msg, this.#withDefaultExpiration(msg, options));
     } catch (err) {
       const { code, message } = describeError(err);
       throw new WhatsappError(code, message);

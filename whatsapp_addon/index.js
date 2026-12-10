@@ -37,6 +37,14 @@ const readOptions = () => {
 const options = readOptions();
 const logLevel = options.baileys_log_level || "silent";
 
+// Default disappearing timer for sent messages, in seconds (WhatsApp accepts
+// only these three values).
+const DISAPPEARING = { off: 0, "24h": 86400, "7d": 604800, "90d": 7776000 };
+const ephemeralExpiration = DISAPPEARING[options.disappearing_messages] ?? 0;
+if (ephemeralExpiration) {
+  logger.info(`Sent messages disappear after ${options.disappearing_messages}.`);
+}
+
 const clients = {};
 
 const onReady = (key) => {
@@ -81,7 +89,11 @@ const onLogout = (key) => {
 };
 
 const init = (key) => {
-  const client = new WhatsappClient({ path: `${DATA_DIR}/${key}`, logLevel });
+  const client = new WhatsappClient({
+    path: `${DATA_DIR}/${key}`,
+    logLevel,
+    ephemeralExpiration,
+  });
   clients[key] = client;
 
   client.on("restart", () => logger.debug(`${key} client restarting...`));

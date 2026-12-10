@@ -1,5 +1,5 @@
 name: Whatsapp
-version: "2.0.1"
+version: "2.1.0"
 slug: whatsapp_addon
 description: Whatsapp addon for send message from Home Assistant
 url: "https://github.com/woojtekk/ha-addons/tree/main/whatsapp_addon"
@@ -17,7 +17,9 @@ map:
 options:
   clients:
     - default
+  disappearing_messages: "off"
 schema:
   clients:
     - str
+  disappearing_messages: list(off|24h|7d|90d)?
   baileys_log_level: list(silent|fatal|error|warn|info|debug)?

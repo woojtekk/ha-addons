@@ -1,3 +1,7 @@
+## 2.1.0
+
+- New option `disappearing_messages` (`off`, `24h`, `7d`, `90d`): a default disappearing timer for every sent message. An action can override it with `options.ephemeralExpiration` (`0` sends a normal message). Reactions, deletes and changes of a chat's timer are never affected.
+
 ## 2.0.1
 
 - Keep WhatsApp's initial sync enabled (only the full chat history is skipped). Disabling it hid the LID mappings and could cause session errors.

@@ -20,12 +20,14 @@ Originally created by [Giuseppe Castaldo](https://github.com/giuseppecastaldo/ha
 ```yaml
 clients:
   - default
+disappearing_messages: "off"
 baileys_log_level: silent
 ```
 
 | Option              | Description                                                                                                                                   |
 | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | `clients`           | One entry per WhatsApp account (session). The name is the `clientId` you use in actions. Each client is paired with its own QR code.           |
+| `disappearing_messages` | Optional. Default timer for every sent message: `off` (default), `24h`, `7d` or `90d`. See [Disappearing messages](#disappearing-messages). |
 | `baileys_log_level` | Optional. Log level of the WhatsApp library: `silent` (default), `fatal`, `error`, `warn`, `info`, `debug`. Raise it only to troubleshoot. |
 
 Sessions are stored in the add-on's own data folder, so they survive restarts and updates. Uninstalling the add-on deletes them.
@@ -99,6 +101,34 @@ data:
       degreesLatitude: 52.2297
       degreesLongitude: 21.0122
 ```
+
+### Disappearing messages
+
+With the `disappearing_messages` option set, every message the add-on sends disappears after that time. An action can choose its own timer, or send a normal message with `0`:
+
+```yaml
+action: whatsapp.send_message
+data:
+  clientId: default
+  to: 48123456789@s.whatsapp.net
+  body:
+    text: This one stays
+  options:
+    ephemeralExpiration: 0 # 86400 = 24 h, 604800 = 7 days, 7776000 = 90 days
+```
+
+To switch disappearing messages on or off for a whole chat (both sides see the change):
+
+```yaml
+action: whatsapp.send_message
+data:
+  clientId: default
+  to: 48123456789@s.whatsapp.net
+  body:
+    disappearingMessagesInChat: 604800 # or false to turn it off
+```
+
+Disappearing messages are removed from the chat history on every device, so they cannot be looked up later.
 
 ### React to a message
 
