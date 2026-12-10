@@ -1,9 +1,8 @@
-[![Buy Me a Coffee](https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png)](https://www.buymeacoffee.com/zkfpkdwyhyq)
 # Home Assistant Add-on: Whatsapp add-on
 
-_Write your Whatsapp message from Home Assistant_
+_Send and receive WhatsApp messages from Home Assistant_
 
-<img src="https://github.com/giuseppecastaldo/ha-addons/blob/main/whatsapp_addon/logo.png?raw=true" width="400"/>
+<img src="https://github.com/woojtekk/ha-addons/blob/main/whatsapp_addon/logo.png?raw=true" width="400"/>
 
 ![Supports aarch64 Architecture][aarch64-shield]
 ![Supports amd64 Architecture][amd64-shield]
@@ -17,24 +16,28 @@ _Write your Whatsapp message from Home Assistant_
 [armv7-shield]: https://img.shields.io/badge/armv7-yes-green.svg
 [i386-shield]: https://img.shields.io/badge/i386-yes-green.svg
 
-A WhatsApp API client that connects through the WhatsApp Web browser app
+A WhatsApp client for Home Assistant that connects as a linked device (like WhatsApp Web), built on [Baileys](https://github.com/WhiskeySockets/Baileys) 7.
 
-**NOTE:** I can't guarantee you will not be blocked by using this method, although it has worked for me. WhatsApp does not allow bots or unofficial clients on their platform, so this shouldn't be considered totally safe.
+Originally created by **[Giuseppe Castaldo](https://github.com/giuseppecastaldo/ha-addons)**; this fork by [woojtekk](https://github.com/woojtekk/ha-addons) updates it to Baileys 7. Support the original author: [Buy Me a Coffee](https://www.buymeacoffee.com/zkfpkdwyhyq).
+
+**NOTE:** WhatsApp does not allow bots or unofficial clients. There is no guarantee your number will not be blocked, so use it at your own risk.
 
 # Installation guide
 
-Install add-on from this repository:
+1. Uninstall the original Whatsapp add-on if you have it: both install the same `whatsapp` integration.
+2. Add this repository to Home Assistant:
 
-```
-https://github.com/giuseppecastaldo/ha-addons
-```
+   ```
+   https://github.com/woojtekk/ha-addons
+   ```
 
-Start the add-on and in a few seconds you will see a persistent notification with QRCode, please scan this one with Whatsapp Mobile app.
+3. Install and start the add-on. In a few seconds a notification with a QR code appears; scan it with the WhatsApp app (**Linked devices → Link a device**).
+4. Add this to _configuration.yaml_ and restart Home Assistant:
 
-After add-on installation restart Home Assistant and then copy the following code in _configuration.yaml_
+   ```yaml
+   whatsapp:
+   ```
 
-```yaml
-whatsapp:
-```
+5. If all went well you will see the _whatsapp.send_message_ action.
 
-Then restart Home Assistant. If all went well you will se a _whatsapp.send_message_ service.
+See the **Documentation** tab for configuration, examples and troubleshooting.
