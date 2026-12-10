@@ -1,3 +1,16 @@
+## 2.0.0
+
+- Updated the WhatsApp library to Baileys 7.2 (installed from npm instead of a bundled copy). Should fix the sending failures ("Bad Session", "disconnected") caused by WhatsApp protocol changes.
+- Requires Node.js 20 or newer (the add-on image provides it).
+- Recipients can now also be LID addresses (`...@lid`) and channels (`...@newsletter`). Incoming messages may report the sender as `@lid`; replying to `key.remoteJid` works for both forms.
+- Send errors now show the real cause in the log instead of a generic "500: Bad Session".
+- Fixed the add-on crashing when a client is logged out (`callback is not a function`).
+- Fixed `send_infinity_presence_update` always failing.
+- Reconnects back off gradually and no longer stop after a failed connection setup.
+- Image thumbnails are generated again (jimp).
+- New optional option `baileys_log_level` for troubleshooting.
+- Existing sessions are kept; no new QR scan should be needed.
+
 ## 1.4.0
 
 - Updated whatsapp library

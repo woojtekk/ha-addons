@@ -3,3 +3,6 @@ configuration:
   clients:
     name: Clients
     description: Create other clients
+  baileys_log_level:
+    name: Baileys log level
+    description: Log level of the WhatsApp library itself (default silent). Use warn or debug only to troubleshoot.

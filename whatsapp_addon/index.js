@@ -1,245 +1,155 @@
-const express = require("express");
-const bodyParser = require("body-parser");
-const cors = require("cors");
-const axios = require("axios");
-const fs = require("fs");
-const { WhatsappClient } = require("./whatsapp");
+import express from "express";
+import cors from "cors";
+import axios from "axios";
+import fs from "node:fs";
+import log4js from "log4js";
+import qrimage from "qr-image";
+import { WhatsappClient } from "./whatsapp.js";
 
-var logger = require("log4js").getLogger();
+const logger = log4js.getLogger();
 logger.level = "info";
 
-var qrimage = require("qr-image");
-
-const app = express();
+const DATA_DIR = process.env.DATA_DIR || "/data";
+const OPTIONS_FILE = `${DATA_DIR}/options.json`;
 const port = 3000;
 
-app.use(cors());
-app.use(bodyParser.urlencoded({ extended: false }));
-app.use(bodyParser.json());
+const supervisor = axios.create({
+  baseURL: "http://supervisor/core/api",
+  headers: { Authorization: `Bearer ${process.env.SUPERVISOR_TOKEN}` },
+  timeout: 15000,
+});
+
+// Calls to Home Assistant must never crash the add-on.
+const callHomeAssistant = (path, data) =>
+  supervisor.post(path, data).catch((err) => {
+    logger.warn(`Home Assistant call ${path} failed: ${err.message}`);
+  });
+
+const readOptions = () => {
+  try {
+    return JSON.parse(fs.readFileSync(OPTIONS_FILE, "utf8"));
+  } catch (err) {
+    logger.error(`Cannot read ${OPTIONS_FILE}: ${err.message}`);
+    return { clients: ["default"] };
+  }
+};
+
+const options = readOptions();
+const logLevel = options.baileys_log_level || "silent";
 
 const clients = {};
 
 const onReady = (key) => {
   logger.info(key, "client is ready.");
-  axios.post(
-    "http://supervisor/core/api/services/persistent_notification/dismiss",
-    {
-      notification_id: `whatsapp_addon_qrcode_${key}`,
-    },
-    {
-      headers: {
-        Authorization: `Bearer ${process.env.SUPERVISOR_TOKEN}`,
-      },
-    }
-  );
+  callHomeAssistant("/services/persistent_notification/dismiss", {
+    notification_id: `whatsapp_addon_qrcode_${key}`,
+  });
 };
 
 const onQr = (qr, key) => {
-  logger.info(
-    key,
-    "require authentication over QRCode, please see your notifications..."
-  );
+  logger.info(key, "require authentication over QRCode, please see your notifications...");
 
-  var code = qrimage.image(qr, { type: "png" });
-
-  code.on("readable", function () {
-    var img_string = code.read().toString("base64");
-    axios.post(
-      "http://supervisor/core/api/services/persistent_notification/create",
-      {
-        title: `Whatsapp QRCode (${key})`,
-        message: `Please scan the following QRCode for **${key}** client... ![QRCode](data:image/png;base64,${img_string})`,
-        notification_id: `whatsapp_addon_qrcode_${key}`,
-      },
-      {
-        headers: {
-          Authorization: `Bearer ${process.env.SUPERVISOR_TOKEN}`,
-        },
-      }
-    );
+  const imgString = qrimage.imageSync(qr, { type: "png" }).toString("base64");
+  callHomeAssistant("/services/persistent_notification/create", {
+    title: `Whatsapp QRCode (${key})`,
+    message: `Please scan the following QRCode for **${key}** client... ![QRCode](data:image/png;base64,${imgString})`,
+    notification_id: `whatsapp_addon_qrcode_${key}`,
   });
 };
 
 const onMsg = (msg, key) => {
-  axios.post(
-    "http://supervisor/core/api/events/new_whatsapp_message",
-    { clientId: key, ...msg },
-    {
-      headers: {
-        Authorization: `Bearer ${process.env.SUPERVISOR_TOKEN}`,
-      },
-    }
-  );
+  callHomeAssistant("/events/new_whatsapp_message", { clientId: key, ...msg });
   logger.debug(`New message event fired from ${key}.`);
 };
 
 const onPresenceUpdate = (presence, key) => {
-  axios.post(
-    "http://supervisor/core/api/events/whatsapp_presence_update",
-    { clientId: key, ...presence },
-    {
-      headers: {
-        Authorization: `Bearer ${process.env.SUPERVISOR_TOKEN}`,
-      },
-    }
-  );
+  callHomeAssistant("/events/whatsapp_presence_update", { clientId: key, ...presence });
   logger.debug(`New presence event fired from ${key}.`);
 };
 
-const onLogout = async (key) => {
-  logger.info(`Client ${key} was logged out. Restarting...`);
-  fs.rm(`/data/${key}`, { recursive: true });
+const onLogout = (key) => {
+  logger.info(`Client ${key} was logged out. Removing its session and restarting...`);
+  clients[key]?.removeAllListeners();
+
+  try {
+    fs.rmSync(`${DATA_DIR}/${key}`, { recursive: true, force: true });
+  } catch (err) {
+    logger.error(`Cannot remove session of ${key}: ${err.message}`);
+  }
 
   init(key);
 };
 
 const init = (key) => {
-  clients[key] = new WhatsappClient({ path: `/data/${key}` });
+  const client = new WhatsappClient({ path: `${DATA_DIR}/${key}`, logLevel });
+  clients[key] = client;
 
-  clients[key].on("restart", () => logger.debug(`${key} client restarting...`));
-  clients[key].on("qr", (qr) => onQr(qr, key));
-  clients[key].once("ready", () => onReady(key));
-  clients[key].on("msg", (msg) => onMsg(msg, key));
-  clients[key].on("logout", () => onLogout(key));
-  clients[key].on("presence_update", (presence) =>
-    onPresenceUpdate(presence, key)
+  client.on("restart", () => logger.debug(`${key} client restarting...`));
+  client.on("qr", (qr) => onQr(qr, key));
+  client.on("ready", () => onReady(key));
+  client.on("msg", (msg) => onMsg(msg, key));
+  client.on("logout", () => onLogout(key));
+  client.on("presence_update", (presence) => onPresenceUpdate(presence, key));
+  client.on("warning", (message) => logger.warn(`${key}: ${message}`));
+  client.on("disconnected", ({ code, message }) =>
+    logger.warn(`${key} disconnected (${code ?? "no code"}: ${message}), reconnecting...`)
   );
 };
 
-fs.readFile("data/options.json", function (error, content) {
-  var options = JSON.parse(content);
+for (const key of options.clients) init(key);
 
-  options.clients.forEach((key) => {
-    init(key);
-  });
+const app = express();
+app.use(cors());
+app.use(express.urlencoded({ extended: false }));
+app.use(express.json({ limit: "20mb" }));
 
-  app.listen(port, () => logger.info(`Whatsapp Addon started.`));
+// Every endpoint takes a clientId, runs one call on that client and answers
+// "OK" or "KO" (the Home Assistant component only reads that word).
+const route = (path, action, run) =>
+  app.post(path, async (req, res) => {
+    const { clientId } = req.body ?? {};
 
-  app.post("/sendMessage", (req, res) => {
-    const message = req.body;
-    if (message.hasOwnProperty("clientId")) {
-      if (clients.hasOwnProperty(message.clientId)) {
-        const wapp = clients[message.clientId];
-        wapp
-          .sendMessage(message.to, message.body, message.options)
-          .then(() => {
-            res.send("OK");
-            logger.debug("Message successfully sended from addon.");
-          })
-          .catch((error) => {
-            res.send("KO");
-            logger.error(error.message);
-          });
-      } else {
-        logger.error("Error in sending message. Client ID not found.");
-        res.send("KO");
-      }
-    } else {
-      logger.error("Error in sending message. Please specify client ID.");
+    if (!clientId) {
+      logger.error(`Error in ${action}. Please specify client ID.`);
+      return res.send("KO");
+    }
+
+    const client = clients[clientId];
+    if (!client) {
+      logger.error(`Error in ${action}. Client ID "${clientId}" not found.`);
+      return res.send("KO");
+    }
+
+    try {
+      await run(client, req.body);
+      res.send("OK");
+      logger.debug(`${action} done for ${clientId}.`);
+    } catch (err) {
+      logger.error(`${clientId}: ${err.message}`);
       res.send("KO");
     }
   });
 
-  app.post("/setStatus", (req, res) => {
-    const status = req.body.status;
-    if (req.body.hasOwnProperty("clientId")) {
-      if (clients.hasOwnProperty(req.body.clientId)) {
-        const wapp = clients[req.body.clientId];
+route("/sendMessage", "sending message", (client, body) =>
+  client.sendMessage(body.to, body.body, body.options)
+);
 
-        wapp
-          .updateProfileStatus(status)
-          .then(() => {
-            res.send("OK");
-          })
-          .catch((error) => {
-            res.send("KO");
-            logger.error(error.message);
-          });
-      } else {
-        logger.error("Error in set status. Client ID not found.");
-        res.send("KO");
-      }
-    } else {
-      logger.error("Error in set status. Please specify client ID.");
-      res.send("KO");
-    }
-  });
+route("/setStatus", "set status", (client, body) => client.updateProfileStatus(body.status));
 
-  app.post("/presenceSubscribe", (req, res) => {
-    const request = req.body;
+route("/presenceSubscribe", "subscribe presence", (client, body) =>
+  client.presenceSubscribe(body.userId)
+);
 
-    if (req.body.hasOwnProperty("clientId")) {
-      if (clients.hasOwnProperty(req.body.clientId)) {
-        const wapp = clients[req.body.clientId];
+route("/sendPresenceUpdate", "presence update", (client, body) =>
+  client.sendPresenceUpdate(body.type, body.to)
+);
 
-        wapp
-          .presenceSubscribe(request.userId)
-          .then(() => {
-            res.send("OK");
-          })
-          .catch((error) => {
-            res.send("KO");
-            logger.error(error.message);
-          });
-      } else {
-        logger.error("Error in subscribe presence. Client ID not found.");
-        res.send("KO");
-      }
-    } else {
-      logger.error("Error in subscribe presence. Please specify client ID.");
-      res.send("KO");
-    }
-  });
+route("/sendInfinityPresenceUpdate", "presence update", async (client, body) =>
+  client.setSendPresenceUpdateInterval(body.type, body.to)
+);
 
-  app.post("/sendPresenceUpdate", (req, res) => {
-    const request = req.body;
+app.listen(port, () => logger.info("Whatsapp Addon started."));
 
-    if (req.body.hasOwnProperty("clientId")) {
-      if (clients.hasOwnProperty(req.body.clientId)) {
-        const wapp = clients[req.body.clientId];
-
-        wapp
-          .sendPresenceUpdate(request.type, request.to)
-          .then(() => {
-            res.send("OK");
-          })
-          .catch((error) => {
-            res.send("KO");
-            logger.error(error.message);
-          });
-      } else {
-        logger.error("Error in presence update. Client ID not found.");
-        res.send("KO");
-      }
-    } else {
-      logger.error("Error in presence update. Please specify client ID.");
-      res.send("KO");
-    }
-  });
-
-  app.post("/sendInfinityPresenceUpdate", (req, res) => {
-    const request = req.body;
-
-    if (req.body.hasOwnProperty("clientId")) {
-      if (clients.hasOwnProperty(req.body.clientId)) {
-        const wapp = clients[req.body.clientId];
-
-        wapp
-          .setSendPresenceUpdateInterval(request.type, request.to)
-          .then(() => {
-            res.send("OK");
-          })
-          .catch((error) => {
-            res.send("KO");
-            logger.error(error.message);
-          });
-      } else {
-        logger.error("Error in presence update. Client ID not found.");
-        res.send("KO");
-      }
-    } else {
-      logger.error("Error in presence update. Please specify client ID.");
-      res.send("KO");
-    }
-  });
+process.on("unhandledRejection", (err) => {
+  logger.error(`Unhandled error: ${err?.stack || err}`);
 });

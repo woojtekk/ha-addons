@@ -14,6 +14,8 @@ The user id is made from three parts:
 - User's number
 - And a static part: @s.whatsapp.net (for users) @g.us (for groups)
 
+Since version 2.0.0 you can also send to LID addresses (`...@lid`), which WhatsApp now uses for some contacts. In automations that reply to an incoming message, use `trigger.event.data.key.remoteJid` as `to`: it works for both forms.
+
 For example for Italian number _3456789010_ the user id is the following _393456789010@s.whatsapp.net_
 
 ### **Send a simple text message**
